@@ -519,25 +519,42 @@
     }
   }
 
-  function browseLocalFile() {
+  function normalizeLocalPath(rawPath) {
+    if (typeof IconResolver !== "undefined" && typeof IconResolver.normalizeLocalPath === "function") {
+      return IconResolver.normalizeLocalPath(rawPath);
+    }
+    return String(rawPath || "").trim();
+  }
+
+  function openCepOpenDialog(chooseFolder, title, fileTypes) {
     if (typeof cep !== "undefined" && cep.fs && cep.fs.showOpenDialog) {
-      var res = cep.fs.showOpenDialog(false, false, "Select Script, Expression, or FFX Preset", "", [
-        "jsx",
-        "jsxbin",
-        "ffx",
-        "js",
-        "txt",
-        "expr"
-      ]);
+      var res = cep.fs.showOpenDialog(false, !!chooseFolder, title, "", fileTypes || []);
       if (res && res.err === 0 && res.data && res.data.length > 0) {
-        applyPickedFilePath(res.data[0]);
+        return normalizeLocalPath(res.data[0]);
       }
+      return null;
+    }
+    return undefined;
+  }
+
+  function browseLocalFile() {
+    var picked = openCepOpenDialog(false, "Select Script, Expression, or FFX Preset", [
+      "jsx",
+      "jsxbin",
+      "ffx",
+      "js",
+      "txt",
+      "expr"
+    ]);
+    if (picked !== undefined) {
+      if (picked) applyPickedFilePath(picked);
       return;
     }
     $("hidden-file-picker").click();
   }
 
-  function applyPickedFilePath(filePath) {
+  function applyPickedFilePath(rawPath) {
+    var filePath = normalizeLocalPath(rawPath);
     $("item-filepath").value = filePath;
     var base = filePath.split(/[/\\]/).pop();
     if (!$("item-name").value.trim()) {
@@ -578,11 +595,9 @@
   }
 
   function browseIconImage() {
-    if (typeof cep !== "undefined" && cep.fs && cep.fs.showOpenDialog) {
-      var res = cep.fs.showOpenDialog(false, false, "Select Icon Image", "", ["png", "svg", "jpg", "jpeg", "webp", "gif"]);
-      if (res && res.err === 0 && res.data && res.data.length > 0) {
-        $("item-icon-path").value = res.data[0];
-      }
+    var picked = openCepOpenDialog(false, "Select Icon Image", ["png", "svg", "jpg", "jpeg", "webp", "gif"]);
+    if (picked) {
+      $("item-icon-path").value = picked;
     }
   }
 
@@ -723,7 +738,7 @@
     var up = s.launcherUpdateRepo || {};
 
     $("cfg-tiny-local-enabled").checked = !!tiny.enabled;
-    $("cfg-tiny-local-path").value = tiny.path || "";
+    $("cfg-tiny-local-path").value = normalizeLocalPath(tiny.path || "");
     $("cfg-tiny-local-subpath").value = tiny.subPath || "";
     $("cfg-tiny-local-autosync").checked = tiny.autoSyncOnLaunch !== false;
     $("cfg-tiny-local-prune").checked = tiny.pruneMissing !== false;
@@ -733,7 +748,7 @@
         (tiny.contentVersion ? " (v" + tiny.contentVersion + ")" : "")
       : "Never loaded";
 
-    tempLocalFolders = Array.isArray(lf.paths) ? lf.paths.slice() : [];
+    tempLocalFolders = Array.isArray(lf.paths) ? lf.paths.map(normalizeLocalPath).filter(Boolean) : [];
     renderLocalFoldersSettingsList();
     $("cfg-local-folder-input").value = "";
     $("cfg-local-autosync").checked = lf.autoScanOnLaunch !== false;
@@ -784,13 +799,13 @@
       viewMode: $("cfg-view-mode").value,
       localTinyScriptsRepo: {
         enabled: $("cfg-tiny-local-enabled").checked,
-        path: $("cfg-tiny-local-path").value.trim(),
+        path: normalizeLocalPath($("cfg-tiny-local-path").value),
         subPath: $("cfg-tiny-local-subpath").value.trim(),
         autoSyncOnLaunch: $("cfg-tiny-local-autosync").checked,
         pruneMissing: $("cfg-tiny-local-prune").checked
       },
       localFolders: {
-        paths: tempLocalFolders.slice(),
+        paths: tempLocalFolders.map(normalizeLocalPath).filter(Boolean),
         autoScanOnLaunch: $("cfg-local-autosync").checked,
         pruneMissing: $("cfg-local-prune").checked
       },
@@ -1019,9 +1034,9 @@
         type: $("item-type").value,
         color: $("item-color").value,
         icon: $("item-icon").value,
-        customIconPath: $("item-icon-path").value.trim(),
+        customIconPath: normalizeLocalPath($("item-icon-path").value),
         description: $("item-description").value.trim(),
-        filePath: $("item-filepath").value.trim(),
+        filePath: normalizeLocalPath($("item-filepath").value),
         code: $("item-code").value,
         tags: tags
       };
@@ -1053,14 +1068,14 @@
       store.updateSettings({ cardScale: 100 });
     });
     $("btn-browse-tiny-local").addEventListener("click", function () {
-      if (typeof cep !== "undefined" && cep.fs && cep.fs.showOpenDialog) {
-        var res = cep.fs.showOpenDialog(false, true, "Select Local AE-tiny-scripts Folder", "", []);
-        if (res && res.err === 0 && res.data && res.data.length > 0) {
-          $("cfg-tiny-local-path").value = res.data[0];
-          $("cfg-tiny-local-enabled").checked = true;
-        }
-      } else {
+      var picked = openCepOpenDialog(true, "Select Local AE-tiny-scripts Folder", []);
+      if (picked === undefined) {
         window.alert("Enter the local AE-tiny-scripts directory path in the text box (CEP folder dialog is available inside After Effects).");
+        return;
+      }
+      if (picked) {
+        $("cfg-tiny-local-path").value = picked;
+        $("cfg-tiny-local-enabled").checked = true;
       }
     });
     $("btn-detect-tiny-local").addEventListener("click", function () {
@@ -1083,17 +1098,17 @@
       runLocalTinyScriptsLoad(false);
     });
     $("btn-browse-local-folder").addEventListener("click", function () {
-      if (typeof cep !== "undefined" && cep.fs && cep.fs.showOpenDialog) {
-        var res = cep.fs.showOpenDialog(false, true, "Select Scripts Folder", "", []);
-        if (res && res.err === 0 && res.data && res.data.length > 0) {
-          $("cfg-local-folder-input").value = res.data[0];
-        }
-      } else {
+      var picked = openCepOpenDialog(true, "Select Scripts Folder", []);
+      if (picked === undefined) {
         window.alert("Enter the local folder path in the text box (CEP folder dialog is available inside After Effects).");
+        return;
+      }
+      if (picked) {
+        $("cfg-local-folder-input").value = picked;
       }
     });
     $("btn-add-local-folder").addEventListener("click", function () {
-      var val = $("cfg-local-folder-input").value.trim();
+      var val = normalizeLocalPath($("cfg-local-folder-input").value);
       if (!val) return;
       if (tempLocalFolders.indexOf(val) === -1) {
         tempLocalFolders.push(val);

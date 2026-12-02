@@ -99,6 +99,13 @@
     }
   }
 
+  function normalizePath(p) {
+    if (global.IconResolver && typeof global.IconResolver.normalizeLocalPath === "function") {
+      return global.IconResolver.normalizeLocalPath(p);
+    }
+    return String(p || "").trim();
+  }
+
   function scanLocalFolders(store, options) {
     options = options || {};
     if (!hasNode || !fs || !path) {
@@ -109,7 +116,7 @@
     var folders = Array.isArray(options.paths) ? options.paths : Array.isArray(cfg.paths) ? cfg.paths : [];
     var cleanFolders = folders
       .map(function (p) {
-        return String(p || "").trim();
+        return normalizePath(p);
       })
       .filter(Boolean);
 
@@ -204,7 +211,7 @@
     }
 
     var cfg = store.state.settings.localTinyScriptsRepo || {};
-    var repoRoot = String(options.path !== undefined ? options.path : cfg.path || "").trim();
+    var repoRoot = normalizePath(options.path !== undefined ? options.path : cfg.path || "");
     var subPath = String(options.subPath !== undefined ? options.subPath : cfg.subPath || "")
       .trim()
       .replace(/^[/\\]+|[/\\]+$/g, "");

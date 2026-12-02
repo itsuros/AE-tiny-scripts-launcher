@@ -470,4 +470,71 @@ test("AETheme computes brightness-adaptive native tokens across dark, mid-gray, 
   assert.strictEqual(lightTokens["--bg-app"], "rgb(224, 224, 224)");
 });
 
+test("IconResolver.normalizeLocalPath converts macOS file:/// URLs to POSIX paths", function () {
+  assert.strictEqual(
+    global.IconResolver.normalizeLocalPath("file:///Users/sasakura/AE-tiny-scripts/"),
+    "/Users/sasakura/AE-tiny-scripts"
+  );
+  assert.strictEqual(
+    global.IconResolver.normalizeLocalPath("file://localhost/Users/sasakura/My%20Scripts/%E6%97%A5%E6%9C%AC%E8%AA%9E/"),
+    "/Users/sasakura/My Scripts/日本語"
+  );
+  assert.strictEqual(
+    global.IconResolver.normalizeLocalPath("file:///C:/Users/sasakura/AE-tiny-scripts/"),
+    "C:/Users/sasakura/AE-tiny-scripts"
+  );
+  assert.strictEqual(
+    global.IconResolver.normalizeLocalPath("  /Users/sasakura/plain/path/  "),
+    "/Users/sasakura/plain/path"
+  );
+  assert.strictEqual(global.IconResolver.normalizeLocalPath("file:///"), "/");
+  assert.strictEqual(global.IconResolver.normalizeLocalPath(""), "");
+});
+
+test("LocalSync accepts file:///-prefixed macOS paths in local repo and folders", function () {
+  var tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ae-file-url-"));
+  var repoRoot = path.join(tmpDir, "AE-tiny-scripts");
+  var extraDir = path.join(tmpDir, "My Scripts");
+  var dataDir = path.join(tmpDir, "data");
+  fs.mkdirSync(repoRoot, { recursive: true });
+  fs.mkdirSync(extraDir, { recursive: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(repoRoot, "tiny_tool.jsx"), "// @version 1.0.0\nalert(1);\n", "utf8");
+  fs.writeFileSync(path.join(extraDir, "folder_tool.jsx"), "// @version 1.2.0\nalert(2);\n", "utf8");
+
+  var store = new global.LauncherStore({ dataDir: dataDir });
+  var tinyFileUrl = "file://" + repoRoot + "/";
+  var extraFileUrl = "file://" + encodeURI(extraDir);
+
+  return global.LocalSync.scanLocalTinyScriptsRepo(store, {
+    path: tinyFileUrl,
+    subPath: ""
+  })
+    .then(function (tinySummary) {
+      assert.strictEqual(tinySummary.added, 1);
+      assert.strictEqual(tinySummary.scannedPath, repoRoot);
+      assert.ok(
+        store.state.items.some(function (it) {
+          return it.name === "tiny tool" && it.source === "tiny-local";
+        }),
+        "Expected tiny_tool scanned from file:/// URL"
+      );
+
+      return global.LocalSync.scanLocalFolders(store, { paths: [extraFileUrl] });
+    })
+    .then(function (folderSummary) {
+      assert.strictEqual(folderSummary.added, 1);
+      assert.strictEqual(folderSummary.scannedFolderCount, 1);
+      assert.ok(
+        store.state.items.some(function (it) {
+          return it.name === "folder tool" && it.source === "local";
+        }),
+        "Expected folder_tool scanned from percent-encoded file:/// URL"
+      );
+    })
+    .finally(function () {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+});
+
 runAllTests();

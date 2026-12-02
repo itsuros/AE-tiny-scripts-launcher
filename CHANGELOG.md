@@ -39,3 +39,8 @@
 - **検証・ドキュメント（`scripts/validate.js`, `README.md`, `CHANGELOG.md`, `AGENTS.md`, `docs/uxp-migration-notes.md`, `LICENSE`）**:
   - MIT ライセンス、日本語ドキュメント、開発・Git 運用規約、および Node.js 検証テストスイート。
   - Adobe による CEP から UXP への移行発表（2026-11-11）および After Effects UXP 対応スケジュール（2026-09-24 案内）に基づく、将来の fork・UXP 版リファクタリング計画を記録。
+
+### 修正（Fixed）
+- **macOS ブラウズ時の `file:///` プレフィックス正規化（`js/icon-resolver.js`, `js/local-sync.js`, `js/app.js`）**:
+  - macOS 環境で CEP ファイル／フォルダ選択ダイアログ（`cep.fs.showOpenDialog`）から返却される `file:///...` 形式の URL を `/` 始まりの POSIX パスへ変換し、パーセントエンコードもデコードするよう修正（`IconResolver.normalizeLocalPath`）。
+  - Local `AE-tiny-scripts`、ローカルフォルダ一覧、およびアイテムのファイル／カスタムアイコン選択時のすべてで正規化を行い、既に保存済みの `file:///` 付きパスも同期時に自動吸収するよう対応。

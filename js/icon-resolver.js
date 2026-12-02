@@ -122,6 +122,51 @@
     return null;
   }
 
+  /**
+   * Normalize a local filesystem path returned by CEP dialogs (e.g. file:///Users/... on macOS
+   * or file:///C:/... on Windows) or user input into a native filesystem path.
+   */
+  function normalizeLocalPath(rawPath) {
+    if (!rawPath || typeof rawPath !== "string") return "";
+    var p = rawPath.trim();
+    if (!p) return "";
+
+    if (/^file:\/\//i.test(p)) {
+      var isWinDriveUrl = /^file:\/\/\/[A-Za-z]:/i.test(p);
+      var isWinPlatform = typeof process !== "undefined" && process.platform === "win32";
+      var resolvedFromNode = false;
+      if (urlMod && typeof urlMod.fileURLToPath === "function" && (!isWinDriveUrl || isWinPlatform)) {
+        try {
+          p = urlMod.fileURLToPath(p);
+          resolvedFromNode = true;
+        } catch (e) {
+          // Fall back to string normalization below (e.g. cross-platform tests)
+        }
+      }
+      if (!resolvedFromNode) {
+        // Strip file://localhost if present
+        p = p.replace(/^file:\/\/localhost/i, "");
+        // Windows drive URL: file:///C:/... -> C:/...
+        if (/^file:\/\/\/[A-Za-z]:/i.test(p)) {
+          p = p.replace(/^file:\/\/\//i, "");
+        } else {
+          // POSIX URL: file:///Users/... -> /Users/...
+          p = p.replace(/^file:\/\//i, "");
+        }
+        try {
+          p = decodeURI(p);
+        } catch (e) {
+          // keep as-is if malformed percent-encoding
+        }
+      }
+    }
+
+    if (p.length > 1 && /[/\\]$/.test(p) && !/^[A-Za-z]:[/\\]$/.test(p)) {
+      p = p.slice(0, -1);
+    }
+    return p;
+  }
+
   function toFileUrl(localPath) {
     if (!localPath) return "";
     if (/^(https?:|data:|file:)/i.test(localPath)) {
@@ -150,6 +195,7 @@
     isSupportedImageFile: isSupportedImageFile,
     findSiblingImageFile: findSiblingImageFile,
     findMatchingSiblingEntry: findMatchingSiblingEntry,
+    normalizeLocalPath: normalizeLocalPath,
     toFileUrl: toFileUrl
   };
 })(typeof window !== "undefined" ? window : global);
